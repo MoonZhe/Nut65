@@ -134,6 +134,11 @@ bool hs_rgb_blink_hook() {
                     extern void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
                     wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), false);
                 }
+            } else if ((wireless_get_current_devs() == DEVS_USB) && (USB_DRIVER.state == USB_ACTIVE)) {
+                // Typing over the cable: the radio is meant to be disconnected and
+                // there is nothing to put to sleep. Without this, the timeout below
+                // blocked key scanning for 200 ms every 30 s and lost key taps.
+                hs_rgb_blink_set_timer(timer_read32());
             } else {
                 if (!state){
                     if ((timer_elapsed32(hs_rgb_blink_get_timer()) >= HS_LBACK_TIMEOUT) && !rgbrec_is_started()) {

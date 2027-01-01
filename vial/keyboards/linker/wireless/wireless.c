@@ -5,12 +5,22 @@
 #include "quantum.h"
 #include "wireless.h"
 #include "md_raw.h"
+#include "smsg.h"
 
 #ifndef WLS_INQUIRY_BAT_TIME
 #    define WLS_INQUIRY_BAT_TIME 3000
 #endif
 
+// Queue slots a key report needs: keyboard + NKRO, plus room for the control
+// messages wireless_task() may queue.
+#ifndef WLS_QUEUE_RESERVE
+#    define WLS_QUEUE_RESERVE 6
+#endif
+
 static uint8_t wls_devs = DEVS_USB;
+// The host may still hold keys from the last NKRO message. Starts true, and is
+// set again whenever the link is down, so the next report always clears them.
+static bool nkro_keys_down = true;
 bool im_test_rate_flag;
 
 void last_matrix_activity_trigger(void);
@@ -72,6 +82,7 @@ void wireless_send_nkro(report_nkro_t *report) {
     }
 
     if (*md_getp_state() != MD_STATE_CONNECTED) {
+        nkro_keys_down = true;
         wireless_devs_change(wls_devs, wls_devs, false);
         return;
     }
@@ -141,10 +152,23 @@ void wireless_send_nkro(report_nkro_t *report) {
         memset(&temp_report_keyboard, 0, sizeof(temp_report_keyboard));
     }
 
-    // wireless_driver.send_keyboard(&temp_report_keyboard);
-    while(smsg_is_busy()) wireless_task();
+    // Queue the report and go back to scanning. This used to wait for the radio
+    // module to confirm every earlier message, so a stalled link also stopped
+    // key scanning and lost key taps. Only wait when the queue is nearly full:
+    // dropping a report could leave a key stuck down.
+    while (smsg_free_slots() < WLS_QUEUE_RESERVE) wireless_task();
     host_keyboard_send(&temp_report_keyboard);
-    md_send_nkro(wls_report_nkro);
+
+    // The NKRO message only carries keys beyond the first six. Skip it while it
+    // stays empty, but always send the one that releases those keys.
+    bool nkro_has_keys = false;
+    for (uint8_t i = 0; i < sizeof(wls_report_nkro); i++) {
+        if (wls_report_nkro[i]) nkro_has_keys = true;
+    }
+    if (nkro_has_keys || nkro_keys_down || report == NULL) {
+        md_send_nkro(wls_report_nkro);
+    }
+    nkro_keys_down = nkro_has_keys;
 }
 
 void wireless_send_mouse(report_mouse_t *report) {

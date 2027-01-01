@@ -120,3 +120,11 @@ bool smsg_is_busy(void) {
 
     return false;
 }
+
+// Messages that can still be queued. One slot always stays empty, so that a
+// full queue can be told from an empty one.
+uint32_t smsg_free_slots(void) {
+    const uint32_t used = (uint32_t)(smsg_instance.in_ptr - smsg_instance.out_ptr + SMSG_NUM) % SMSG_NUM;
+
+    return SMSG_NUM - 1 - used;
+}

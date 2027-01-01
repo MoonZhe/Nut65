@@ -54,7 +54,6 @@ Four key effects tie the keys to the light bar. They come at the end of the **Fn
 | Build | Fn + \ cycles through | Vial's Lighting tab offers |
 | --- | --- | --- |
 | **Vial** (`leku_nut65_vial.bin`) | Cycle Left Right, Cycle Up Down, Rainbow Moving Chevron, Cycle Out In, Cycle Out In Dual, Cycle Pinwheel, Cycle Spiral, Dual Beacon, Rainbow Beacon, Rainbow Pinwheels, Raindrops, Jellybean Raindrops, Pixel Flow, Digital Rain, Solid Reactive Simple, Solid Reactive Cross, Splash, Alphas Mods, Gradient Left Right, Breathing, Band Sat, Band Val, Band Pinwheel Val, Band Spiral Val, Cycle All, then **KITT Sweep, KITT 1982, KITT Reactive, Bar Echo** | All 44 QMK effects built in (below), plus **Direct Control** (see [Vial](#vial)) |
-| **Personal** (`leku_nut65_vial_personal.bin`) | Solid Reactive Simple, **KITT Reactive, KITT Sweep, KITT 1982, Bar Echo**, Solid Color, Breathing, Typing Heatmap | Solid Color, Breathing, Typing Heatmap, Solid Reactive Simple, Direct Control |
 | **VIA** (`leku_nut65_socd.bin`) | The same as the Vial build | VIA's lighting menu |
 
 The 44 QMK effects in the Vial build: Solid Color, Alphas Mods, Gradient Up Down, Gradient Left Right, Breathing, Band Sat, Band Val, Band Pinwheel Sat, Band Pinwheel Val, Band Spiral Sat, Band Spiral Val, Cycle All, Cycle Left Right, Cycle Up Down, Rainbow Moving Chevron, Cycle Out In, Cycle Out In Dual, Cycle Pinwheel, Cycle Spiral, Dual Beacon, Rainbow Beacon, Rainbow Pinwheels, Raindrops, Jellybean Raindrops, Hue Breathing, Hue Pendulum, Hue Wave, Pixel Rain, Pixel Flow, Pixel Fractal, Typing Heatmap, Digital Rain, Solid Reactive Simple, Solid Reactive, Solid Reactive Wide, Solid Reactive Multiwide, Solid Reactive Cross, Solid Reactive Multicross, Solid Reactive Nexus, Solid Reactive Multinexus, Splash, Multisplash, Solid Splash, Solid Multisplash.
@@ -66,7 +65,6 @@ The default after a factory reset is **Solid Reactive Simple** in red: keys stay
 | Build | Fn + Insert steps through |
 | --- | --- |
 | **Vial** and **VIA** | Rainbow flowing right, rainbow flowing left, rainbow flowing into the centre, colour-cycle breathing (8 colours), solid red, orange, yellow, green, cyan, blue, purple, white, **KITT 2008** red, amber, blue, green, purple, rainbow, **KITT 1982** red, amber, **typing-speed meter**, off |
-| **Personal** | Solid red, orange, yellow, green, cyan, blue, purple, white, **KITT 2008** red, amber, blue, green, purple, rainbow, **KITT 1982** red, amber, **typing-speed meter**, off |
 
 **Fn + Delete** (music mode) hands the light bar to the board's built-in music-reactive light controller. Press it again for the controller's next pattern, and press Fn + Insert to come back to the cycle. Fn + PgUp / PgDn set the light-bar brightness. The KITT modes and the meter follow it.
 
@@ -106,7 +104,6 @@ Download from **[Releases](https://github.com/MoonZhe/Nut65/releases/latest)**. 
 | File | What |
 | --- | --- |
 | `firmware/vial/leku_nut65_vial.bin` | **Recommended.** Vial, every lighting effect, everything above. |
-| `firmware/personal/leku_nut65_vial_personal.bin` | My own build: the same, with trimmed lighting. Keys: Solid Reactive Simple, KITT Reactive, KITT Sweep, KITT 1982, Bar Echo, Solid Color, Breathing, Typing Heatmap. Bar: solid colours, KITT, WPM, off. |
 | `firmware/leku_nut65_socd.bin` | VIA build on the OEM source, the earlier version of this project. It has the light-bar scanners, the custom key effects, SOCD and game mode, but not Vial. |
 | `firmware/leku_nut65_default.bin` | Unmodified OEM source, to go back to stock. |
 
@@ -200,6 +197,8 @@ Afterwards, `python tools/render_preview.py` re-renders the GIFs above from the 
 ## Bugs fixed along the way
 - **Every flash reset all settings.** The OEM code for Fn + Right Shift + Esc called `eeconfig_disable()` before jumping to the bootloader, so the next boot did a full factory reset. That call is gone.
 - **Wake from sleep.** On 2.4 GHz, the first keypress after sleep would sometimes register but only flash the lights. The OEM wireless code has two 5-minute sleep timers. When the second one fired while the keyboard was already falling asleep, its sleep request was left pending and sent the keyboard straight back to sleep after the next wake. `suspend_wakeup_init_user` now clears any leftover request on wake. It was found with a temporary event log, which is still here: apply `patches/debug-wake-logging.patch` to the OEM tree, build with `WAKE_DEBUG=yes`, and read it with `python tools/wake_log.py --elf <build>.elf`.
+- **Lost key taps over the cable.** With the radio disconnected, which is normal in wired mode, a 30-second sleep timer kept firing and blocked key scanning for 200 ms each time. A key tapped inside that window was lost. The timer is now skipped while the keyboard is active over USB. Vial builds only; `leku_nut65_socd.bin` doesn't have this fix yet.
+- **A stalled 2.4 GHz link stopped key scanning.** Each key report waited for the radio module to confirm every earlier message, so keys tapped during a stall could be lost. Reports are now queued while scanning carries on, and the extra NKRO message is only sent when more than six keys are involved. Keys can still arrive late on a poor link. Vial builds only.
 - **Fn + D did nothing.** The OEM debounce patch used the fixed 8 ms in both branches, and the saved setting flipped meaning on every boot. The Vial build uses its own debounce (`hs_debounce.c`), so 1 ms really is 1 ms.
 - **Solid Reactive lit every key.** Newer QMK compiles its colour maths with `FASTLED_SCALE8_FIXED`, which lets the reactive effects' fade overflow past 255 and wrap back to full brightness. Fixed in `patches/vial-qmk-reactive-offset-clamp.patch`; current upstream QMK still has the bug.
 - **Pixel Fractal froze the keyboard.** It wrote to LED `NO_LED` (255) for matrix positions without a key, past the end of the LED buffer. Upstream QMK has since fixed this, and the fix is backported in `patches/vial-qmk-pixel-fractal-no-led.patch`.

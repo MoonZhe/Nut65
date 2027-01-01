@@ -20,3 +20,4 @@ void smsg_pop(void);
 smsg_states_t smsg_get_state(void);
 void smsg_set_state(smsg_states_t state);
 bool smsg_is_busy(void);
+uint32_t smsg_free_slots(void);
